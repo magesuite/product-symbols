@@ -37,7 +37,9 @@ Lets merchants define product symbols (name, icon, short and long description, C
 - Gotchas:
   - `ResourceModel\Symbol::save()` bypasses the EAV save for existing symbols and writes values one by one; `afterSave()` is called by hand
   - `SymbolRepository::getById()` keeps instances per symbol/store for the request (`ResetAfterRequestInterface`)
-  - the upload processor reads `$_FILES` directly and sets no allowed extensions on `Magento\Framework\Api\Uploader`, so any file type an admin uploads is stored in `pub/media/symbol/`; the whitelisting virtual type `MageSuite\ProductSymbols\SymbolIconUpload` in `etc/di.xml` is not wired to anything
+  - the upload processor allows only `Upload::ALLOWED_EXTENSIONS` (jpg, jpeg, gif, png, svg); SVG content is not sanitised, and with `should_display_svg_inline` it is inlined into the storefront HTML
+  - in the base64 (API) path the extension is taken from the validated image MIME type, never from the file name sent by the client
+  - the whitelisting virtual type `MageSuite\ProductSymbols\SymbolIconUpload` in `etc/di.xml` is not wired to anything
 
 ### 2. Symbol groups and product assignment (MGS-5096)
 

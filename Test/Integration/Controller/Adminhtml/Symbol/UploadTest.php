@@ -4,76 +4,64 @@ declare(strict_types=1);
 
 namespace MageSuite\ProductSymbols\Test\Integration\Controller\Adminhtml\Symbol;
 
-/**
- * @magentoAppArea adminhtml
- * @SuppressWarnings(PHPMD.Superglobals)
- */
+#[\Magento\TestFramework\Fixture\AppArea('adminhtml')]
 class UploadTest extends \Magento\TestFramework\TestCase\AbstractBackendController
 {
-    protected ?\Magento\Framework\Filesystem $filesystem;
-    protected ?string $filesDirectory;
+    protected const TMP_FILES_DIRECTORY = __DIR__ . '/../../../_files/tmp/';
+
     protected $uri = 'backend/symbol/symbol/upload'; // phpcs:ignore
     protected $resource = \MageSuite\ProductSymbols\Controller\Adminhtml\Symbol\Upload::ADMIN_RESOURCE; // phpcs:ignore
+
+    protected ?\Magento\Framework\Filesystem\Directory\ReadInterface $mediaDirectory = null;
 
     protected function setUp(): void
     {
         parent::setUp();
-
-        $this->filesystem = $this->_objectManager->get(\Magento\Framework\Filesystem::class);
-        $this->filesDirectory = join(DIRECTORY_SEPARATOR, [
-            $this->_objectManager->get(\Magento\Framework\Module\Dir::class)->getDir('MageSuite_ProductSymbols'),
-            'Test',
-            'Integration',
-            '_files',
-            'tmp'
-        ]);
+        $this->mediaDirectory = $this->_objectManager->get(\Magento\Framework\Filesystem::class)->getDirectoryRead(\Magento\Framework\App\Filesystem\DirectoryList::MEDIA);
     }
 
-    /**
-     * @magentoDbIsolation disabled
-     * @magentoDataFixture MageSuite_ProductSymbols::Test/Integration/_files/symbol_image.php
-     */
+    #[\Magento\TestFramework\Fixture\DbIsolation(false)]
+    #[\Magento\TestFramework\Fixture\DataFixture('MageSuite_ProductSymbols::Test/Integration/_files/symbol_image.php')]
     public function testUploadActionWithCorrectData(): void
     {
-        $_FILES = [ //phpcs:ignore
-            'symbol_icon' => [
-                'name' => 'magento_image.jpg',
-                'type' => 'image/jpg',
-                'tmp_name' => join(DIRECTORY_SEPARATOR, [$this->filesDirectory, 'magento_image.jpg']),
-                'error' => 0,
-                'size' => 13864
-            ]
-        ];
-
-        $this->dispatch('backend/symbol/symbol/upload');
-
-        $response = json_decode($this->getResponse()->getBody(), true);
+        $response = $this->dispatchUpload('magento_image.jpg', self::TMP_FILES_DIRECTORY . 'magento_image.jpg');
 
         $this->assertArrayHasKey('name', $response);
-        $path = join(DIRECTORY_SEPARATOR, [$this->filesystem->getDirectoryRead(\Magento\Framework\App\Filesystem\DirectoryList::MEDIA)->getAbsolutePath(), 'symbol', $response['name']]);
-        $this->assertFileExists($path);
+        $this->assertTrue($this->mediaDirectory->isFile(sprintf('symbol/%s', $response['name'])));
     }
 
-    /**
-     * @magentoDbIsolation disabled
-     * @magentoDataFixture MageSuite_ProductSymbols::Test/Integration/_files/symbol_image.php
-     */
+    #[\Magento\TestFramework\Fixture\DbIsolation(false)]
+    #[\Magento\TestFramework\Fixture\DataFixture('MageSuite_ProductSymbols::Test/Integration/_files/symbol_image.php')]
     public function testUploadActionWithWrongData(): void
     {
-        $_FILES = [ //phpcs:ignore
-            'symbol_icon' => [
-                'name' => 'magento_image.jpg',
-                'type' => 'image/jpg',
-                'tmp_name' => join(DIRECTORY_SEPARATOR, [$this->filesDirectory, 'missing_magento_image.jpg']),
-                'error' => 0,
-                'size' => 13864
-            ]
-        ];
-
-        $this->dispatch('backend/symbol/symbol/upload');
-
-        $response = json_decode($this->getResponse()->getBody(), true);
+        $response = $this->dispatchUpload('magento_image.jpg', self::TMP_FILES_DIRECTORY . 'missing_magento_image.jpg');
 
         $this->assertFalse($response);
+    }
+
+    #[\Magento\TestFramework\Fixture\DbIsolation(false)]
+    #[\Magento\TestFramework\Fixture\DataFixture('MageSuite_ProductSymbols::Test/Integration/_files/symbol_image.php')]
+    public function testUploadActionRejectsFileWithDisallowedExtension(): void
+    {
+        $response = $this->dispatchUpload('magento_image.php', self::TMP_FILES_DIRECTORY . 'magento_image.jpg');
+
+        $this->assertFalse($response);
+        $this->assertFalse($this->mediaDirectory->isExist('symbol/magento_image.php'));
+    }
+
+    protected function dispatchUpload(string $fileName, string $tmpName): array|false
+    {
+        $this->getRequest()->setFiles(new \Laminas\Stdlib\Parameters([
+            'symbol_icon' => [
+                'name' => $fileName,
+                'type' => 'image/jpg',
+                'tmp_name' => $tmpName,
+                'error' => 0,
+                'size' => 13864,
+            ],
+        ]));
+        $this->dispatch($this->uri);
+
+        return $this->_objectManager->get(\Magento\Framework\Serialize\SerializerInterface::class)->unserialize($this->getResponse()->getBody());
     }
 }
